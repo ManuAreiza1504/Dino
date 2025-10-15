@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dino Mascotas 🦕</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: monospace;
+      color: #fff;
+    }
+
+    /* Fondo con imagen */
+    body {
+      background: url('backgroundArt.webp') no-repeat center center fixed;
+      background-size: cover;
+      position: relative;
+    }
+
+    /* Filtro oscuro encima del fondo */
+    body::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.4); /* Ajusta el nivel de oscuridad aquí (0.3–0.6 recomendable) */
+      z-index: 0;
+    }
+
+    canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      border: none;
+      image-rendering: pixelated;
+      z-index: 1; /* arriba del filtro */
+    }
+
+    button {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(46, 204, 113, 0.9);
+      color: #fff;
+      font-size: 18px;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 24px;
+      cursor: pointer;
+      transition: all 0.2s;
+      backdrop-filter: blur(4px);
+      z-index: 2; /* encima de todo */
+    }
+
+    button:hover {
+      background: rgba(39, 174, 96, 0.95);
+      transform: translateX(-50%) scale(1.05);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <button id="sleepToggle">😴 Dormir</button>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    const SCALE = 4;
+    const FRAME_SIZE = 32;
+
+    const ACTIONS = {
+      blink: { src: "Pixanimals(DinosaursPack)/Pixanimals(DinosaursPack)/Dinosaurs/Stegosaurus/Blink.png", frames: 2, speed: 300 },
+      idle: { src: "Pixanimals(DinosaursPack)/Pixanimals(DinosaursPack)/Dinosaurs/Stegosaurus/Idle.png", frames: 8, speed: 250 },
+      walking: { src: "Pixanimals(DinosaursPack)/Pixanimals(DinosaursPack)/Dinosaurs/Stegosaurus/Walking.png", frames: 5, speed: 180 },
+      sleep_intro: { src: "Pixanimals(DinosaursPack)/Pixanimals(DinosaursPack)/Dinosaurs/Stegosaurus/Sleep_intro.png", frames: 4, speed: 100 },
+      sleeping: { src: "Pixanimals(DinosaursPack)/Pixanimals(DinosaursPack)/Dinosaurs/Stegosaurus/Sleeping.png", frames: 10, speed: 250 },
+    };
+
+    const loadedSprites = {};
+    for (const key in ACTIONS) {
+      const img = new Image();
+      img.src = ACTIONS[key].src;
+      loadedSprites[key] = img;
+    }
+
+    function createDino() {
+      return {
+        x: Math.random() * (canvas.width - FRAME_SIZE * SCALE),
+        y: Math.random() * (canvas.height - FRAME_SIZE * SCALE),
+        action: "idle",
+        frame: 0,
+        dirX: Math.random() < 0.5 ? 1 : -1,
+        dirY: Math.random() < 0.5 ? 1 : -1,
+        facing: 1,
+        sleeping: false,
+        sleepIntroPlaying: false,
+        sleepReversing: false,
+        nextActionTime: Date.now() + 2000 + Math.random() * 3000,
+      };
+    }
+
+    const mainDino = createDino();
+
+    function randomAction(dino) {
+      if (dino.sleeping || dino.sleepIntroPlaying) return;
+      const keys = ["blink", "idle", "walking"];
+      const newAction = keys[Math.floor(Math.random() * keys.length)];
+      dino.action = newAction;
+      dino.frame = 0;
+      dino.nextActionTime = Date.now() + 2000 + Math.random() * 4000;
+
+      if (newAction === "walking") {
+        const angle = Math.random() * Math.PI * 2;
+        dino.dirX = Math.cos(angle);
+        dino.dirY = Math.sin(angle);
+        dino.facing = dino.dirX > 0 ? 1 : -1;
+      }
+    }
+
+    function drawDino(dino, now) {
+      const action = ACTIONS[dino.action];
+      const img = loadedSprites[dino.action];
+      if (!action || !img || !img.complete) return;
+
+      let frame;
+      if (dino.sleepReversing) {
+        const t = Math.floor((now / action.speed) % action.frames);
+        frame = action.frames - 1 - t;
+        if (frame <= 0) {
+          dino.sleepReversing = false;
+          dino.sleeping = false;
+          dino.action = "idle";
+        }
+      } else {
+        frame = Math.floor((now / action.speed) % action.frames);
+      }
+
+      const sx = frame * FRAME_SIZE;
+      const sy = 0;
+
+      ctx.save();
+      if (dino.facing > 0) {
+        ctx.translate(dino.x + FRAME_SIZE * SCALE, dino.y);
+        ctx.scale(-1, 1);
+        ctx.drawImage(img, sx, sy, FRAME_SIZE, FRAME_SIZE, 0, 0, FRAME_SIZE * SCALE, FRAME_SIZE * SCALE);
+      } else {
+        ctx.drawImage(img, sx, sy, FRAME_SIZE, FRAME_SIZE, dino.x, dino.y, FRAME_SIZE * SCALE, FRAME_SIZE * SCALE);
+      }
+      ctx.restore();
+    }
+
+    function loop(now) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const dino = mainDino;
+      drawDino(dino, now);
+
+      if (!dino.sleeping && !dino.sleepIntroPlaying && Date.now() > dino.nextActionTime) {
+        randomAction(dino);
+      }
+
+      if (dino.action === "walking") {
+        dino.x += dino.dirX * 0.5;
+        dino.y += dino.dirY * 0.5;
+
+        if (dino.x <= 0 || dino.x >= canvas.width - FRAME_SIZE * SCALE) {
+          dino.dirX *= -1;
+          dino.facing = dino.dirX > 0 ? 1 : -1;
+        }
+        if (dino.y <= 0 || dino.y >= canvas.height - FRAME_SIZE * SCALE) {
+          dino.dirY *= -1;
+        }
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    const sleepBtn = document.getElementById("sleepToggle");
+    sleepBtn.addEventListener("click", () => {
+      const dino = mainDino;
+      if (!dino.sleeping && !dino.sleepIntroPlaying) {
+        dino.action = "sleep_intro";
+        dino.sleepIntroPlaying = true;
+        sleepBtn.textContent = "Despertar";
+        setTimeout(() => {
+          dino.action = "sleeping";
+          dino.sleepIntroPlaying = false;
+          dino.sleeping = true;
+        }, ACTIONS.sleep_intro.frames * ACTIONS.sleep_intro.speed);
+      } else if (dino.sleeping && !dino.sleepReversing) {
+        dino.action = "sleep_intro";
+        dino.sleeping = false;
+        dino.sleepReversing = true;
+        sleepBtn.textContent = "Dormir";
+      }
+    });
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
